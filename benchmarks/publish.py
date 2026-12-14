@@ -59,7 +59,7 @@ def generate(root):
             )
         body.append("")
         with (out / (title.replace(" ", "-") + ".csv")).open("w", newline="") as f:
-            writer = csv.DictWriter(f, fieldnames=columns)
+            writer = csv.DictWriter(f, fieldnames=columns, lineterminator="\n")
             writer.writeheader()
             writer.writerows(rows)
 
@@ -160,6 +160,30 @@ def generate(root):
                     }
                 )
     table("Hardware", hardware)
+    cpu = runs.get(("hardware", "", "", "cpu"))
+    gpu = runs.get(("hardware", "", "", "cuda"))
+    if (
+        cpu
+        and gpu
+        and gpu.get("hip")
+        and cpu["seed"] == gpu["seed"]
+        and cpu["cpu"] == gpu["cpu"]
+        and cpu["dependencies"] == gpu["dependencies"]
+    ):
+        table(
+            "ROCm matched comparison",
+            [
+                {
+                    "model": name,
+                    "fit speedup": m["training_s"]
+                    / gpu["measurements"][name]["training_s"],
+                    "validation delta": gpu["measurements"][name]["validation"]
+                    - m["validation"],
+                }
+                for name, m in cpu["measurements"].items()
+                if gpu["measurements"][name]["params"] == m["params"]
+            ],
+        )
     table("HTTP", http)
     if http:
         fig, axes = plt.subplots(2, 1, figsize=(12, 7), layout="constrained")
@@ -188,6 +212,10 @@ def generate(root):
             + str(sorted({v["requests"] for v in http}))
         )
         fig.savefig(out / "http.svg", metadata={"Date": None})
+        svg = out / "http.svg"
+        svg.write_text(
+            "".join(line.rstrip() + "\n" for line in svg.read_text().splitlines())
+        )
         plt.close(fig)
         body += ["![Loopback performance](http.svg)", ""]
     body += [

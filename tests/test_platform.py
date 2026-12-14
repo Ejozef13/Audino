@@ -116,3 +116,40 @@ class Platform(unittest.TestCase):
         self.assertEqual(result["mae"], 1)
         self.assertEqual(result["mse"], 1.5)
         self.assertAlmostEqual(result["rmse"], 1.5**0.5)
+
+    def test_feedback_stays_out_of_report(self):
+        from benchmarks.experiments import record
+        from benchmarks.publish import generate
+
+        registry.train(self.root, "demo", "user")
+        saved = json.loads(
+            self.call("recommend", "--save", "--listener", "private-example").output
+        )
+        track = saved["items"][0]["track_id"]
+        self.assertEqual(
+            self.call("feedback", saved["id"], track, "dismiss").exit_code, 0
+        )
+        self.assertNotEqual(
+            self.call("feedback", saved["id"], "9999", "save").exit_code, 0
+        )
+        self.assertEqual(len(json.loads(self.call("history").output)), 1)
+        record(self.root, "hardware", {"measurements": {}})
+        report = generate(self.root)
+        self.assertNotIn("private-example", (report / "runs.json").read_text())
+        self.assertNotEqual(report, generate(self.root))
+
+    def test_missing_service(self):
+        client = TestClient(api.create_app(root=self.root))
+        self.assertEqual(client.get("/ready").status_code, 503)
+        self.assertEqual(
+            client.post("/v1/recommend", json={"listener": "demo"}).status_code, 503
+        )
+
+    def test_empty_discovery_cohort(self):
+        result = self.runner.invoke(
+            cli.app,
+            ["--output", str(self.root), "benchmark", "compare", "--dataset", "demo"],
+        )
+        self.assertEqual(result.exit_code, 0, result.exception)
+        self.assertIn("N/A", result.output)
+        self.assertEqual(self.call("report").exit_code, 0)

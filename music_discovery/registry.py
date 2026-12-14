@@ -20,7 +20,17 @@ def digest(path):
 
 def entries(root):
     for path in sorted(Path(root).glob("models/*/metadata.json")):
-        yield json.loads(path.read_text())
+        try:
+            meta = json.loads(path.read_text())
+            if (
+                meta["id"] == path.parent.name
+                and meta["algorithm"] in METHODS
+                and meta["version"] == profiles.VERSIONS[meta["dataset"]]
+                and np.isfinite(meta["score"])
+            ):
+                yield meta
+        except (KeyError, TypeError, ValueError, OSError):
+            continue
 
 
 def directory(root, identifier):
@@ -80,6 +90,7 @@ class Model:
         model = path / "model.npz"
         if (
             self.meta["schema"] != 3
+            or self.meta["version"] != profiles.VERSIONS.get(self.meta["dataset"])
             or self.meta["id"] != identifier
             or self.meta["checksum"] != digest(model)
         ):
@@ -165,7 +176,9 @@ def resolve(root, dataset, method=None):
     if not method:
         pointer = Path(root) / f"{dataset}.champion"
         if pointer.exists():
-            return resolve(root, dataset, pointer.read_text())
+            selected = pointer.read_text().strip()
+            directory(root, selected)
+            return resolve(root, dataset, selected)
     candidates = [
         m
         for m in entries(root)

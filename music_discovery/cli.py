@@ -10,6 +10,7 @@ import typer
 from rich.console import Console
 from rich.progress import track
 from rich.table import Table
+from rich.text import Text
 
 from benchmarks import experiments, profiles
 from benchmarks.ranker import METHODS
@@ -75,7 +76,10 @@ def show(value, title="Audino"):
         table.add_column(key)
     for row in rows:
         table.add_row(
-            *(str(round(v, 5) if isinstance(v, float) else v) for v in row.values())
+            *(
+                Text(str(round(v, 5) if isinstance(v, float) else v))
+                for v in row.values()
+            )
         )
     console.print(table)
 
@@ -134,6 +138,9 @@ def train(
     """Train one model or --model all. Config is a JSON map of parameters per model."""
     parts = profiles.load(dataset)
     params = json.loads(config.read_text()) if config else {}
+    if not isinstance(params, dict):
+        raise ValueError("Expected a JSON object")
+    params = params.get("selected", params)
     names = METHODS if model == "all" else [model]
     show(
         [
@@ -185,7 +192,7 @@ def recommend(
     model_obj = registry.resolve(root, dataset, model)
     items = model_obj.recommend(listener, k, mode, track_id)
     if save:
-        experiments.record(
+        saved = experiments.record(
             root,
             "history",
             {
@@ -195,7 +202,46 @@ def recommend(
                 "items": items,
             },
         )
+        if style == "json":
+            show(saved)
+            return
+        console.print("History ID", saved["id"])
     show(items, "Recommendations")
+
+
+@app.command()
+def feedback(history_id: str, track_id: int, action: Literal["save", "dismiss"]):
+    """Record a local response to a previously saved list."""
+    import re
+
+    if not re.fullmatch("[a-f0-9]{32}", history_id):
+        raise ValueError("Invalid history ID")
+    path = root / "runs" / f"history-{history_id}.json"
+    history = json.loads(path.read_text())
+    if str(track_id) not in {i["track_id"] for i in history["items"]}:
+        raise ValueError("Track was not recommended")
+    show(
+        experiments.record(
+            root,
+            "feedback",
+            {
+                "history": history_id,
+                "model": history["model"],
+                "track_id": track_id,
+                "action": action,
+            },
+        )
+    )
+
+
+@app.command()
+def history():
+    """List locally saved recommendation sessions without listener labels."""
+    records = []
+    for path in sorted((root / "runs").glob("history-*.json")):
+        r = json.loads(path.read_text())
+        records.append({k: r[k] for k in ("id", "model", "time", "mode")})
+    show(records)
 
 
 @app.command()
@@ -261,6 +307,8 @@ def compare(dataset: str = "demo", seed: int = 42):
             if dataset == "ratings"
             else {
                 m: mean(v[m]["ndcg@10"] for v in scores)
+                if all(v[m]["users"] for v in scores)
+                else "N/A"
                 for m in ("discovery", "repeat")
             }
         )

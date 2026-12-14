@@ -6,59 +6,27 @@ from collections import defaultdict
 
 import numpy as np
 
-from music_discovery.model import alternating
-
 from .data import matrix
-from .models import embeddings, neighbors
+from .ranker import Ranker
 
 
 def fit(x, artists, name, params, seed):
     start = time.perf_counter()
-    loss = []
-    factors = None
-    pop = x.sum(axis=0).A1
-    arrays = [pop, x.data, x.indices, x.indptr, artists]
-    if name in ("als", "bpr"):
-        a, b, loss = (
-            alternating(x, seed=seed, track=True, **params)
-            if name == "als"
-            else embeddings(x, seed, **params)
-        )
-        factors = (a, b)
-        arrays.extend(factors)
-
-        def score(u):
-            return a[u] @ b.T
-    elif name in ("user", "item"):
-        weights = neighbors(x if name == "user" else x.T, **params)
-        arrays.extend([weights.data, weights.indices, weights.indptr])
-
-        def score(u):
-            return (
-                (weights.getrow(u) @ x if name == "user" else x.getrow(u) @ weights.T)
-                .toarray()
-                .ravel()
-            )
-    elif name == "artist":
-
-        def score(u):
-            row = x.getrow(u)
-            return np.bincount(
-                artists[row.indices], row.data, minlength=artists.max() + 1
-            )[artists]
-    elif name == "popularity":
-
-        def score(u):
-            return pop
-    else:
-        raise ValueError(name)
+    scorer, loss = Ranker.train(x, artists, name, params, seed)
     duration = time.perf_counter() - start
     buf = io.BytesIO()
-    np.savez_compressed(buf, *arrays)
+    arrays = scorer.arrays()
+    np.savez_compressed(buf, **arrays, pop=scorer.pop)
     return (
-        lambda u: pop if u is None else score(u),
-        {"seconds": duration, "bytes": buf.tell(), "loss": loss},
-        factors,
+        scorer,
+        {
+            "seconds": duration,
+            "bytes": buf.tell(),
+            "resident_array_bytes": sum(v.nbytes for v in arrays.values())
+            + scorer.pop.nbytes,
+            "loss": loss,
+        },
+        scorer.factors,
     )
 
 
@@ -79,6 +47,10 @@ def evaluate(train, future, name, params, seed):
     users, items, x = matrix(train)
     artists = np.unique([a for a, t in items], return_inverse=True)[1]
     score, report, factors = fit(x, artists, name, params, seed)
+    return measure(users, items, x, artists, score, future, report), factors
+
+
+def measure(users, items, x, artists, score, future, report):
     targets = defaultdict(set)
     missing = set()
     for u, i, _ in future:
@@ -128,4 +100,4 @@ def evaluate(train, future, name, params, seed):
             )
             summary.update(mean_ms=np.mean(times), p95_ms=np.percentile(times, 95))
         report[mode] = summary
-    return report, factors
+    return report

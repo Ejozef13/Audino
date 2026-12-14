@@ -77,7 +77,23 @@ def evaluate(train, future, name, params, seed):
     pred = pred.clip(1, 5)
     latency = 1000 * (time.perf_counter() - start) / len(pred)
     errors = pred - actual
+    masks = {
+        "overall": np.ones(len(u), bool),
+        "warm": warm,
+        "unknown_user": (u < 0) & (i >= 0),
+        "unknown_item": (i < 0) & (u >= 0),
+        "both_unknown": (u < 0) & (i < 0),
+    }
+    cohorts = {}
+    for key, mask in masks.items():
+        residuals = errors[mask]
+        cohorts[key] = {
+            "count": len(residuals),
+            "rmse": float(np.sqrt(np.mean(residuals**2))) if len(residuals) else None,
+            "mae": float(np.mean(abs(residuals))) if len(residuals) else None,
+        }
     return {
+        "cohorts": cohorts,
         "seconds": seconds,
         "loss": loss,
         "mean_ms": latency,

@@ -1,14 +1,50 @@
-# Music Discovery
+# Audino 2.0
+
+Audino pairs a local music dashboard with two reproducible ML experiments.
+The music experiment predicts future listens. A separate MovieLens study
+predicts explicit star ratings.
+
+| Held-out task | Data | Result |
+|---|---|---|
+| Discovery | 71 eligible listeners | User KNN NDCG@10 **0.1041** vs popularity 0.0644 |
+| Repeat | 61 eligible listeners | User KNN NDCG@10 **0.3397** vs popularity 0.3037 |
+| Movie ratings | 15,044 ratings | Bias RMSE **1.0344** vs mean 1.1282 |
+
+The ListenBrainz slice has **77,281 plays**, 155 listeners, 5,117 tracks
+and 98.06% empty cells. Its 20 artists limit generalization. MovieLens 100K
+has 943 users and 1,682 movies. Only 9.5% of test ratings have both IDs
+in training. These are offline outcomes. User enjoyment remains unmeasured.
+
+![Held-out comparison of six music rankers and five rating predictors](benchmarks/scores.svg)
+
+[Run the benchmarks](benchmarks/README.md) · [Results](benchmarks/results.md) ·
+[Protocol](docs/model-evaluation.md) · [Datasets](docs/datasets.md) ·
+[Math](docs/mathematics.md) · [Audit](docs/audit.md)
+
+```mermaid
+flowchart LR
+  JSON[Local events] --> DB[(SQLite)] --> ALS[Implicit ALS] --> API[FastAPI]
+  DB --> UI[Dashboard and recaps]
+  ALS --> UI
+  Public[Public data] --> Split[Time split] --> Models[Ranking or rating models]
+  Models --> Validation --> Test --> Report[Metrics and PCA]
+```
+
+The same user–item representation can rank articles from read histories or
+products from purchases. Define a domain-specific repeat policy, restrict
+candidates to available items and validate against future behavior. Purchases
+and clicks reflect exposure as well as preference.
+
+## Local listening companion
 
 An ML recommendation workbench and Navidrome listening companion. The model you
 train is implicit-feedback matrix factorization; a local **gpt-oss-20b through
-Ollama** agent can call its ranking and analytics tools. **Real-data evaluation
-and desktop agent inference are pending.** Start with the
+Ollama** agent can call its ranking and analytics tools. Desktop agent inference remains pending. Start with the
 [ML training and agent guide](docs/ml-agent.md) for experiments, explicit track
 identity mapping, and Ollama commands. Current
 offline integration format is internal JSON. A version-specific read-only
 Navidrome 0.64.2 history adapter is implemented and fixture-tested; its real-server
-connection check is pending. Spotify and ListenBrainz adapters remain pending.
+connection check is pending. Personal Spotify and ListenBrainz import adapters remain pending.
 
 To check your server from its local network (password is prompted, not saved):
 
@@ -62,7 +98,7 @@ python -m music_discovery recap --listener demo --start 2026-01-01T00:00:00Z --e
 
 Stop the previous server before starting another on the same port. Models and
 reports refuse overwrite through the CLI. Fixture evaluation is a plumbing check,
-not evidence of recommendation quality. No real-data benchmark has run.
+not evidence of recommendation quality.
 
 ## Internal event contract
 
@@ -83,17 +119,35 @@ artifacts, reports, and credentials belong in ignored `private/` or `artifacts/`
 Exports include listening metadata; inspect before sharing. No audio is downloaded
 and no server/database outside this application is accessed.
 
-## Plan for this week's release
 
-1. Runnable offline core and fixture validation (implemented).
-2. Verify source documentation/license; acquire a bounded real multi-listener
-   subset; freeze a manifest and split boundaries before experiments.
-3. Compare popularity, artist affinity, and trained implicit ALS on identical
-   chronological protocols. Add metadata cosine similarity as a standalone method
-   before any hybrid. Tune only validation; run final test once after decisions.
-4. Personal import, feedback review, recap polish, real walkthrough/screenshots.
-5. Read-only Navidrome capability probe after a reachable URL is supplied.
+## Local API and delivery
 
-See [data and evaluation](docs/experiment.md), [architecture](docs/architecture.md),
-and [interview guide](docs/interview.md). No push, deployment, resume claim, or
-personal-history publication has occurred.
+After the fixture training above and installation of requirements-bench.txt,
+run these in separate terminals from the checkout with the virtualenv active.
+
+```bash
+uvicorn music_discovery.api:create_app --factory --no-access-log
+curl -fsS http://127.0.0.1:8000/v1/recommend -H 'Content-Type: application/json' -d '{"listener":"demo","k":3}'
+curl -fsS http://127.0.0.1:8000/v1/batch -H 'Content-Type: application/json' -d '{"queries":[{"listener":"demo"},{"listener":"new"}]}'
+```
+
+Set AUDINO_MODEL to a trusted application NPZ to change the model. The API
+serves ALS, popularity and artist affinity. Keep this unauthenticated service
+local. Docker Compose builds an isolated synthetic demo on port 18765.
+
+```bash
+docker compose up --build -d
+curl -fsS http://127.0.0.1:18765/health
+docker compose down
+```
+
+On cloud hosts with a managed TLS proxy, build with the host trust bundle
+mounted for pip, then run the built image.
+
+```bash
+docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t audino-api .
+docker compose up -d --no-build
+```
+
+See [architecture](docs/architecture.md), [interview preparation](docs/interview.md)
+and [resume bullets](docs/resume-bullets.md).

@@ -31,22 +31,12 @@ def fit(db, cutoff, output, factors=16, iterations=10, seed=42, data_kind='unver
         raise ValueError('reference implementation allows 1–64 factors and 1–100 iterations')
     if data_kind not in ('unverified','fixture','licensed_public','personal'):
         raise ValueError('invalid training data kind')
-    rng = np.random.default_rng(seed)
-    x, y = rng.normal(0,.01,(len(users), factors)), rng.normal(0,.01,(len(items), factors))
-    confidence = 1 + 10 * np.log1p(counts)
-    preference = (counts > 0).astype(float)
     started = time.perf_counter()
-    def update(other, conf, pref):
-        gram = other.T @ other + .1 * np.eye(factors)
-        return np.array([np.linalg.solve(gram + other.T @ ((c-1)[:,None]*other),
-                                        other.T @ (c*p)) for c,p in zip(conf,pref)])
-    for _ in range(iterations):
-        x = update(y, confidence, preference)
-        y = update(x, confidence.T, preference.T)
+    x, y, _ = alternating(counts, factors, iterations, seed)
     fingerprint=hashlib.sha256()
     for row in db.execute('SELECT * FROM events WHERE timestamp<? ORDER BY source,event_id', (instant(cutoff),)):
         fingerprint.update((json.dumps(tuple(row),ensure_ascii=False)+'\n').encode())
-    meta = dict(users=users, items=items, artists=artists, cutoff=instant(cutoff),data_kind=data_kind,
+    meta = dict(version=1, users=users, items=items, artists=artists, cutoff=instant(cutoff),data_kind=data_kind,
                 training_fingerprint=fingerprint.hexdigest(),
                 seed=seed, factors=factors, iterations=iterations, alpha=10, regularization=.1,
                 training_seconds=time.perf_counter()-started, numpy=np.__version__)
@@ -62,6 +52,8 @@ def load(path):
     with np.load(path, allow_pickle=False) as data:
         meta=json.loads(str(data['metadata']))
         x,y,counts=data['x'].copy(),data['y'].copy(),data['counts'].copy()
+    if meta.get("version", 1) != 1:
+        raise ValueError("Unsupported artifact version")
     if (x.ndim!=2 or y.ndim!=2 or counts.ndim!=2 or x.shape[1]!=y.shape[1]
             or x.shape[0]!=len(meta['users']) or y.shape[0]!=len(meta['items'])
             or counts.shape!=(len(meta['users']),len(meta['items']))
@@ -130,3 +122,40 @@ def rank_profile(meta, y, counts, profile, method='als', mode='discovery', k=10)
     return [dict(source=meta['items'][j][0],track_id=meta['items'][j][1],artist=meta['artists'][j],
                  title=meta.get('titles',[None]*len(meta['items']))[j],score=float(values[j]),method=label,
                  availability='catalog suggestion; local library availability unverified') for j in order]
+
+
+def alternating(counts, factors, iterations, seed, alpha=10, reg=.1, track=False):
+    """Shared ALS solver for dense application counts and benchmark CSR."""
+    rng = np.random.default_rng(seed)
+    x, y = [rng.normal(0, .01, (n, factors)) for n in counts.shape]
+    sparse = hasattr(counts, 'tocsr')
+    transpose = counts.T.tocsr() if sparse else counts.T
+    losses = []
+
+    def update(other, rows):
+        gram = other.T @ other + reg * np.eye(factors)
+        result = np.empty((rows.shape[0], factors))
+        for j in range(len(result)):
+            if sparse:
+                start, end = rows.indptr[j:j+2]
+                ids, plays = rows.indices[start:end], rows.data[start:end]
+            else:
+                ids = np.flatnonzero(rows[j])
+                plays = rows[j, ids]
+            vectors = other[ids]
+            extra = alpha * np.log1p(plays)
+            result[j] = np.linalg.solve(gram + vectors.T @ (extra[:, None] * vectors),
+                                        vectors.T @ (1 + extra))
+        return result
+
+    for _ in range(iterations):
+        x = update(y, counts)
+        y = update(x, transpose)
+        if track:
+            u, i = counts.nonzero()
+            predicted = (x[u] * y[i]).sum(axis=1)
+            weight = 1 + alpha * np.log1p(np.asarray(counts[u, i]).ravel())
+            base = ((x.T @ x) * (y.T @ y)).sum()
+            losses.append(base + (weight * (1 - predicted)**2 - predicted**2).sum()
+                          + reg * ((x*x).sum() + (y*y).sum()))
+    return x, y, losses

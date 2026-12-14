@@ -1,3 +1,5 @@
+> Historical fixture and agent notes. For the completed public experiments see [Audino 2.0 evaluation](model-evaluation.md).
+
 # Data and model card — preliminary
 
 ## Current evidence

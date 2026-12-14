@@ -1,3 +1,5 @@
+> Historical fixture and agent notes. For the completed public experiments see [Audino 2.0 evaluation](model-evaluation.md).
+
 # Audino: trained recommendations with a local agent
 
 The portfolio centerpiece is a trained and evaluated recommender. A local

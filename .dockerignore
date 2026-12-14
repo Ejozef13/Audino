@@ -1,0 +1,5 @@
+*
+!music_discovery/
+!music_discovery/*.py
+!requirements-ml.txt
+**/__pycache__/

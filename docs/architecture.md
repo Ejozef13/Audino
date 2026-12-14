@@ -54,3 +54,38 @@ documentation's example version is installed. Before implementation, inspect the
 authentication and library-browsing endpoint documentation and relevant extensions.
 Use HTTPS and read-only requests; never update Navidrome's database directly.
 The library catalog is not automatically an exact listening-event archive.
+
+## Audino 2.0 research and serving paths
+
+```mermaid
+flowchart TD
+  D[Pinned research snapshots] --> H[Verify SHA-256]
+  H --> C[Chronological windows]
+  C --> T[Training CSR and ID maps]
+  T --> R[Music ranking]
+  T --> E[Movie rating regression]
+  R --> V[Validation selection]
+  E --> V
+  V --> X[Held-out evaluation]
+  X --> J[Aggregate JSON and charts]
+  S[(Local SQLite)] --> A[Shared ALS solver]
+  R --> A
+  A --> P[Application NPZ with metadata]
+  P --> F[FastAPI single and batch ranking]
+  P --> W[Existing local dashboard]
+```
+
+The application invokes fit to serialize version 1 counts, factors, catalog,
+training hash and cutoff. Legacy files without version load as v1. Benchmark
+ALS calls the same numerical solver and saves anonymous factor arrays only
+for PCA. These arrays lack the serving catalog. Public data never enters
+the personal database. KNN and BPR are offline experiments.
+
+FastAPI loads one trusted application model at startup. Restart to switch
+artifacts. POST /v1/recommend accepts a listener, method, mode and K from
+1 through 50. POST /v1/batch accepts up to 32 queries under queries. Response
+models check finite scores. Logs record duration, cold status, method, mode
+and count without identities. No authentication is provided. Use loopback
+only. The container builds its own synthetic model as an unprivileged user.
+Tagged CI builds package that demo image for download without publishing
+a service or including personal artifacts.

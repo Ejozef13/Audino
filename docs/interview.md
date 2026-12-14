@@ -3,8 +3,7 @@
 The ML-focused revision adds local Ollama tool orchestration, validation grids,
 and personalization with frozen item factors. See `ml-agent.md` for exact status.
 The recommender is trained; gpt-oss-20b is a pretrained controller, not fine-tuned
-by this project. Real-data benchmark results and actual desktop agent inference
-remain pending. Do not describe mocked tool-loop tests as live-model validation.
+by this project. Desktop agent inference remains pending. Do not describe mocked tool-loop tests as live-model validation.
 
 **Why implicit feedback?** A listen is observed behavior with ambiguous intent.
 Counts indicate confidence, not a star rating. We avoid deriving skips or completion
@@ -40,18 +39,25 @@ fixed. The agent reports its match counts, and zero matches remain a fallback.
 Unseen items have no collaborative vector and cannot enter the current artifact.
 Metadata similarity could address that limitation once an external catalog exists.
 
-**What failed?** On the synthetic smoke dataset ALS can lose to simple baselines.
-Those results validate honest reporting, not real-world quality. Real benchmark
-failure analysis remains pending; do not invent a story about improvements.
+**Why did KNN compete with ALS?** The 20-artist slice has substantial shared
+history. User neighborhoods can exploit direct overlap. ALS compresses that
+signal into 16 coordinates. Inspect the different Recall and NDCG winners
+before choosing a retrieval or ordering model. This comparison alone cannot
+establish why a model won.
 
-**What is completed for a resume?** A truthful draft bullet is:
+**What tradeoff did the split expose?** A global cutoff preserves time order
+but leaves most MovieLens test pairs cold. Bias won overall and factorization
+did better on warm pairs. Report both populations.
 
-> Built a Python/SQLite listening analytics prototype with idempotent event imports,
-> timezone-aware statistics, SVG recap exports, and a CPU implicit-ALS experiment
-> pipeline; added a bounded local-agent interface and validation experiments, with
-> 28 automated tests. Real-data recommendation quality remains under evaluation.
+**Why might BPR lose?** Random unplayed items can be easy negatives and
+include future favorites. The pairwise objective weights each unique positive
+once. Compare hard negatives on a fresh validation window before drawing
+conclusions.
 
-Real-user evaluation, Navidrome integration, measured recommendation gains, and
-public-data training are pending and must not appear as completed achievements.
-Public bio, if needed: Enrique, George Mason University CS student, expected
-graduation May 2028; GitHub Ejozef13. No public bio is published by this project.
+**How would you scale this?** The sparse Gram update avoids dense confidence
+matrices. Exact neighbor products can still grow quadratically. Block those
+products, retrieve a candidate set using approximate inner-product search,
+then measure candidate recall and end-to-end latency before changing serving.
+
+Review [math](mathematics.md), [results](../benchmarks/results.md) and
+[resume evidence](resume-bullets.md). Online user satisfaction remains untested.

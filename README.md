@@ -1,153 +1,127 @@
-# Audino 2.0
+# Audino 3.0
 
-Audino pairs a local music dashboard with two reproducible ML experiments.
-The music experiment predicts future listens. A separate MovieLens study
-predicts explicit star ratings.
+[![Audino CI](https://github.com/Ejozef13/Audino/actions/workflows/check.yml/badge.svg?branch=audino-3-ml)](https://github.com/Ejozef13/Audino/actions/workflows/check.yml?query=branch%3Aaudino-3-ml)
 
-| Held-out task | Data | Result |
-|---|---|---|
-| Discovery | 71 eligible listeners | User KNN NDCG@10 **0.1041** vs popularity 0.0644 |
-| Repeat | 61 eligible listeners | User KNN NDCG@10 **0.3397** vs popularity 0.3037 |
-| Movie ratings | 15,044 ratings | Bias RMSE **1.0344** vs mean 1.1282 |
+**Train, compare and serve music recommendations on Linux.** Audino pairs a private listening dashboard with reproducible public-data experiments. Compare six rankers, choose a model on validation, and ask for new tracks, familiar favorites or similar artists from a terminal or local API.
 
-The ListenBrainz slice has **77,281 plays**, 155 listeners, 5,117 tracks
-and 98.06% empty cells. Its 20 artists limit generalization. MovieLens 100K
-has 943 users and 1,682 movies. Only 9.5% of test ratings have both IDs
-in training. These are offline outcomes. User enjoyment remains unmeasured.
+[Benchmark report](docs/results/index.md) · [CLI reference](docs/cli.md) · [Terminal recording](docs/demo.cast) · [Architecture](docs/architecture.md) · [Release notes](docs/release-3.md)
 
-![Held-out comparison of six music rankers and five rating predictors](benchmarks/scores.svg)
+## Quick start
 
-[Run the benchmarks](benchmarks/README.md) · [Results](benchmarks/results.md) ·
-[Protocol](docs/model-evaluation.md) · [Datasets](docs/datasets.md) ·
-[Math](docs/mathematics.md) · [Audit](docs/audit.md)
+Use Python 3.12. Install the CPU wheel first to avoid pulling accelerator packages. The demo uses only fictional listeners.
+
+```bash
+git clone --branch audino-3-ml https://github.com/Ejozef13/Audino.git
+cd Audino
+python3.12 -m venv .venv
+source .venv/bin/activate
+python -m pip install torch==2.8.0+cpu --index-url https://download.pytorch.org/whl/cpu
+python -m pip install -e . -r requirements-bench.txt
+audino doctor
+audino demo
+audino recommend --listener demo --model user -k 3
+audino serve
+```
+
+In another terminal try a BPR recommendation and a cold listener.
+
+```bash
+curl -fsS http://127.0.0.1:8000/v1/batch -H 'Content-Type: application/json' \
+  -d '{"queries":[{"listener":"demo","method":"bpr","k":3},{"listener":"new","method":"als","k":3}]}'
+```
+
+For Docker, run `docker compose up --build -d` and check `curl -fsS http://127.0.0.1:18765/ready`. The non-root image includes six synthetic models. Keep the unauthenticated service on loopback. See [deployment and ROCm instructions](docs/deployment.md).
+
+### Terminal walkthrough
+
+Run `bash scripts/demo.sh` to train, compare, generate a report, start the API and verify readiness. Replay the captured session with `asciinema play docs/demo.cast`.
+
+```bash
+audino --format json models list
+audino recommend --mode repeat --model als
+audino recommend --mode similar --track-id 1
+audino recommend --listener new --mode artist
+audino benchmark compare --dataset demo
+audino report
+audino dashboard
+```
+
+The synthetic test has no eligible discovery targets. Audino displays N/A for that cohort. The dashboard runs separately on port 8765. [Navidrome import and Obsidian export](docs/debian.md), [yearly recaps](docs/walkthrough.md), [original application commands](docs/companion.md) and [Ollama tools](docs/ml-agent.md) remain available.
+
+## What changed when the catalog grew?
+
+| Held-out task | Eligible sample | Leader | Baseline |
+|---|---:|---:|---:|
+| Narrow discovery NDCG@10 ↑ | 71 listeners | User KNN **0.1041** | Popularity 0.0644 |
+| Narrow repeat NDCG@10 ↑ | 61 listeners | User KNN **0.3397** | Popularity 0.3037 |
+| Wide discovery NDCG@10 ↑ | 68 listeners | Artist affinity **0.0322** | Popularity 0.0000 |
+| Wide repeat NDCG@10 ↑ | 71 listeners | Artist affinity **0.3417** | Popularity 0.3136 |
+| MovieLens overall RMSE ↓ | 15,044 ratings | Bias **1.0344** | Mean 1.1282 |
+| MovieLens warm RMSE ↓ | 1,425 ratings | Regularized MF **1.0236** | Mean 1.1931 |
+
+User KNN gained 61.6% relative discovery NDCG on the narrow profile. ALS led its discovery Recall@10 at 0.0862. The wider training catalog had 5,974 artists, and user KNN fell to 0.0033 discovery NDCG. Artist affinity led both tasks there. The profiles differ in sampling and time, so the comparison cannot isolate the effect of catalog size.
+
+| Profile | Retained rows | Listeners or users | Items | Artists |
+|---|---:|---:|---:|---:|
+| music · ListenBrainz | 77,281 | 155 | 5,117 | 20 |
+| wide · ListenBrainz | 210,414 | 196 | 51,891 | 15,964 |
+| ratings · MovieLens 100K | 100,000 | 943 | 1,682 | — |
+
+![Narrow ListenBrainz and MovieLens test scores](benchmarks/scores.svg)
+
+[Full results](docs/results/index.md) · [JSON](docs/results/runs.json) · [Training, tuning and PCA](benchmarks/training.svg) · [Cohort audit](docs/benchmark-methodology.md) · [Mathematics](docs/mathematics.md)
+
+## Serving performance
+
+One local Uvicorn worker handled 3,200 measured HTTP requests across two algorithms, two batch sizes and four concurrency levels without errors. With one client and one query per request, user KNN reached 371 requests/s at 3.61 ms P95. At 50 clients P95 rose to 546 ms. These short shared-process tests measure loopback behavior. [Workload and limits](docs/benchmark-methodology.md) · [CSV](docs/results/HTTP.csv)
+
+![HTTP latency percentiles and successful requests per second](docs/results/http.svg)
+
+## System design
 
 ```mermaid
 flowchart LR
-  JSON[Local events] --> DB[(SQLite)] --> ALS[Implicit ALS] --> API[FastAPI]
-  DB --> UI[Dashboard and recaps]
-  ALS --> UI
-  Public[Public data] --> Split[Time split] --> Models[Ranking or rating models]
-  Models --> Validation --> Test --> Report[Metrics and PCA]
+  N[Navidrome or JSON] --> S[(Private SQLite)]
+  S --> D[Dashboard and recaps]
+  S --> A[ALS and Ollama tools]
+  CLI[Typer and Rich] --> R[Local model registry]
+  R --> F[FastAPI]
+  R --> CLI
+  CLI --> H[Opt-in local history]
 ```
 
-The same user–item representation can rank articles from read histories or
-products from purchases. Define a domain-specific repeat policy, restrict
-candidates to available items and validate against future behavior. Purchases
-and clicks reflect exposure as well as preference.
-
-## Local listening companion
-
-An ML recommendation workbench and Navidrome listening companion. The model you
-train is implicit-feedback matrix factorization; a local **gpt-oss-20b through
-Ollama** agent can call its ranking and analytics tools. Desktop agent inference remains pending. Start with the
-[ML training and agent guide](docs/ml-agent.md) for experiments, explicit track
-identity mapping, and Ollama commands. Current
-offline integration format is internal JSON. A version-specific read-only
-Navidrome 0.64.2 history adapter is implemented and fixture-tested; its real-server
-connection check is pending. Personal Spotify and ListenBrainz import adapters remain pending.
-
-To check your server from its local network (password is prompted, not saved):
-
-```sh
-.venv/bin/python -m music_discovery navidrome-check --url http://YOUR_NAVIDROME_ADDRESS:4533
+```mermaid
+flowchart LR
+  P[Pinned research data] --> T[Global time split]
+  T --> X[Training CSR]
+  X --> M[NumPy, SciPy and PyTorch]
+  M --> V[Validation selection]
+  V --> C[Champion]
+  V --> E[Frozen holdout evaluation]
+  E --> O[JSON, CSV, Markdown and HTML]
 ```
 
-Follow [the connection and import guide](docs/debian.md) before importing personal
-history. This does not enable automatic background collection or exact duration.
+Use discovery for unseen products or articles and repeat ranking for replenishment or favorite content. Redefine eligibility for stock, recency and consent. Historical clicks, purchases or plays alone cannot measure user satisfaction.
 
-The dashboard now defaults to the current year through the time of each request,
-with top-five artists/tracks and reported-duration coverage. New trained artifacts
-support labeled YouTube search links. Obsidian-compatible year summaries can be
-exported without running Obsidian on the server:
+## Reproduce
 
-```sh
-python -m music_discovery export-year --listener demo --timezone America/New_York --output-directory private/notes-demo --demo
-```
+Review [dataset terms](docs/datasets.md) before downloading. Run these on a research machine from the repository root.
 
-See [Debian deployment and desktop Obsidian handoff](docs/debian.md) for startup
-templates, sync boundaries, and the remaining Navidrome version/collection checks.
-These changes do not yet connect to a running Navidrome instance or collect plays.
-
-Python 3.12+. Analytics, web UI, SQLite, and SVG exports use the standard library.
-Training/evaluation additionally require `pip install -r requirements-ml.txt`.
-The cloud instance already has NumPy 2.3.5; this is not Enrique's desktop or NAS.
-
-```sh
-cd /workspace/Audino
-python3 -m venv .venv
-. .venv/bin/activate
-python -m pip install -r requirements-ml.txt
+```bash
 python -m unittest discover -s tests -v
-python -m music_discovery.demo
-python -m music_discovery import-events private/demo-events.json
-python -m music_discovery serve --demo
+audino data download --dataset music
+audino data inspect --dataset music
+audino tune --dataset music --config benchmarks/grid.json
+bash scripts/reproduce.sh
 ```
 
-The development server binds loopback port 8765. It is not a public deployment.
-The synthetic dashboard is marked prominently. Import again safely; source event
-IDs make identical reimports idempotent. The generator refuses to overwrite files.
-To inspect private imports, use a separate database and omit `--demo`.
+The script writes fresh comparisons to artifacts/research, including CPU timing and HTTP tests. The report command selects the latest run per workload. Registry models and histories remain private. Run [lightweight checks](.github/workflows/check.yml) on pushes and pull requests. The full research workflow is opt-in through workflow_dispatch once the workflow is on the default branch.
 
-```sh
-mkdir -p artifacts
-python -m music_discovery train --cutoff 2026-01-15T00:00:00Z --output artifacts/fixture-model.npz
-python -m music_discovery evaluate --model artifacts/fixture-model.npz --start 2026-01-15T00:00:00Z --end 2026-01-22T00:00:00Z --output artifacts/fixture-validation.json
-python -m music_discovery serve --demo --model artifacts/fixture-model.npz
-python -m music_discovery recap --listener demo --start 2026-01-01T00:00:00Z --end 2026-02-01T00:00:00Z --demo --output artifacts/fixture-recap.svg
-```
+## Limits and roadmap
 
-Stop the previous server before starting another on the same port. Models and
-reports refuse overwrite through the CLI. Fixture evaluation is a plumbing check,
-not evidence of recommendation quality.
+- MovieLens is a separate explicit-rating study. Only 9.5% of test pairs were warm.
+- No personal history is needed. Navidrome access and local Ollama inference depend on your own services. The hosted CI uses synthetic data.
+- GPU acceleration, sustained external traffic and online satisfaction remain unverified. Next steps include matched ROCm measurements, isolated load generators and a fresh prospective time window before testing a new ranker.
+- No repository-wide source license has been granted. The public ListenBrainz fields are CC0. MovieLens is research-only under GroupLens terms. See [attribution and usage](docs/datasets.md) and [release notes](docs/release-3.md).
 
-## Internal event contract
-
-JSON array of objects with nonempty string fields `source`, `event_id`, `listener`,
-`timestamp` (ISO 8601 with offset), `track_id`, `artist`, `title`; optional `album`
-and `duration_ms` (reported listening milliseconds, **not track runtime**).
-Do not populate duration from runtime when only a play event is known.
-IDs must be stable upstream event IDs or source-adapter occurrence IDs. Never
-deduplicate by track and timestamp alone: legitimate repeated plays can share them.
-Conflicting event IDs reject the entire batch. The internal format deliberately
-does not claim compatibility with a vendor export.
-
-Track identity is `(source, track_id)`; cross-source joins are not automatic.
-Unicode-normalized artist/title hints are retained for future match review only.
-Metadata aliases are currently not reconciled, so top-artist counts may split
-spelling variants. Source IDs remain intact. Privacy: raw files, databases, model
-artifacts, reports, and credentials belong in ignored `private/` or `artifacts/`.
-Exports include listening metadata; inspect before sharing. No audio is downloaded
-and no server/database outside this application is accessed.
-
-
-## Local API and delivery
-
-After the fixture training above and installation of requirements-bench.txt,
-run these in separate terminals from the checkout with the virtualenv active.
-
-```bash
-uvicorn music_discovery.api:create_app --factory --no-access-log
-curl -fsS http://127.0.0.1:8000/v1/recommend -H 'Content-Type: application/json' -d '{"listener":"demo","k":3}'
-curl -fsS http://127.0.0.1:8000/v1/batch -H 'Content-Type: application/json' -d '{"queries":[{"listener":"demo"},{"listener":"new"}]}'
-```
-
-Set AUDINO_MODEL to a trusted application NPZ to change the model. The API
-serves ALS, popularity and artist affinity. Keep this unauthenticated service
-local. Docker Compose builds an isolated synthetic demo on port 18765.
-
-```bash
-docker compose up --build -d
-curl -fsS http://127.0.0.1:18765/health
-docker compose down
-```
-
-On cloud hosts with a managed TLS proxy, build with the host trust bundle
-mounted for pip, then run the built image.
-
-```bash
-docker build --secret id=ca,src=/etc/ssl/certs/ca-certificates.crt -t audino-api .
-docker compose up -d --no-build
-```
-
-See [architecture](docs/architecture.md), [interview preparation](docs/interview.md)
-and [resume bullets](docs/resume-bullets.md).
+[Learning guide](docs/learning-guide.md) · [Interview questions](docs/interview.md) · [Resume evidence](docs/resume-bullets.md)

@@ -1,7 +1,8 @@
-# Resume bullets
+# Resume evidence
 
-- Built a sparse music recommendation benchmark comparing six algorithms on 77,281 public ListenBrainz plays across 155 listeners and 5,117 tracks.
-- Improved discovery NDCG@10 from 0.0644 to 0.1041 versus popularity with cosine user KNN across 71 eligible listeners in a 20-artist chronological test.
-- Evaluated five rating predictors on MovieLens 100K, reducing held-out RMSE by 8.3% versus global mean with regularized user and movie biases.
+- Built a six-model Python recommendation pipeline with sparse ALS, cosine KNN and PyTorch BPR, evaluating 210,414 retained ListenBrainz events across 15,964 artists.
+- Improved discovery NDCG@10 by 61.6% over popularity with user KNN on a separate 20-artist sample of 71 eligible test listeners. ALS led Recall@10 at 0.0862.
+- Compared five predictors on MovieLens 100K, reducing overall test RMSE 8.3% with regularized biases and achieving 1.0236 warm-pair RMSE with matrix factorization.
+- Served versioned models through FastAPI and Docker and load-tested 3,200 loopback requests with zero errors across 1–50 clients. Single-client user KNN reached 371 requests/s at 3.61 ms P95.
 
-[Results and denominators](../benchmarks/results.md) · [Scope and limitations](model-evaluation.md)
+[Measurements](results/index.md) · [Methodology and scope](benchmark-methodology.md)

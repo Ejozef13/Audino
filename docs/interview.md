@@ -61,3 +61,15 @@ then measure candidate recall and end-to-end latency before changing serving.
 
 Review [math](mathematics.md), [results](../benchmarks/results.md) and
 [resume evidence](resume-bullets.md). Online user satisfaction remains untested.
+
+## Audino 3 follow-ups
+
+**Would you always deploy KNN?** No. Compare the validation objective in both profiles. Narrow user KNN scored 0.2976 while wide artist affinity scored 0.2161. A different catalog and training tail can reverse rankings. Verify test results only after selection.
+
+**What broke during delivery?** The first hosted smoke test surfaced an empty synthetic discovery cohort. The CLI now reports N/A and a regression test exercises the actual table formatter. A zero would misstate relevance.
+
+**What happens during overload?** Body limits, batch caps and a deadline bound the HTTP interface. They do not guarantee cancellation of in-flight native work. Monitor P95 and P99 as concurrency rises and measure in a separate process before setting service objectives.
+
+**What would GPU speedup mean?** Compare matched wall times after warm-up and device synchronization, check validation drift and report hardware versions. The CPU results alone provide no acceleration evidence.
+
+See [the timed walkthroughs](learning-guide.md).

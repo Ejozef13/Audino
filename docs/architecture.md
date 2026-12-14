@@ -79,7 +79,7 @@ The application invokes fit to serialize version 1 counts, factors, catalog,
 training hash and cutoff. Legacy files without version load as v1. Benchmark
 ALS calls the same numerical solver and saves anonymous factor arrays only
 for PCA. These arrays lack the serving catalog. Public data never enters
-the personal database. KNN and BPR are offline experiments.
+the personal database. In version 2, KNN and BPR were offline experiments.
 
 FastAPI loads one trusted application model at startup. Restart to switch
 artifacts. POST /v1/recommend accepts a listener, method, mode and K from
@@ -89,3 +89,29 @@ and count without identities. No authentication is provided. Use loopback
 only. The container builds its own synthetic model as an unprivileged user.
 Tagged CI builds package that demo image for download without publishing
 a service or including personal artifacts.
+
+## Audino 3 serving
+
+The 2.0 diagram above describes the original SQLite workflow. The registry adds a separate path for all six experiments.
+
+```mermaid
+flowchart LR
+    A[Checksummed data or demo] --> B[Global split]
+    B --> C[Training CSR]
+    C --> D[Ranker.train]
+    D --> E[Validation]
+    E --> F[Immutable registry]
+    F --> G[Champion pointer]
+    G --> H[Startup snapshot]
+    H --> I[CLI and FastAPI]
+    I --> J[Opt-in history]
+    J --> K[Local feedback]
+    B --> L[Holdout]
+    F --> M[Evaluation]
+    L --> M
+    M --> N[Aggregate reports]
+```
+
+Ranker stores counts, artist codes and either a sparse neighbor matrix or two factor matrices. Baselines need only counts and artist codes. The same scoring method backs full-catalog evaluation and interactive recommendations. The registry stores ordered identities privately. Schema 3 uses pickle-free NPZ and a JSON manifest with software versions, revision, device, dataset digest, creation time, parameters, seed, training trace, validation metrics and checksum. Commit IDs refer to the checkout at execution time when available.
+
+Promotion atomically replaces one dataset pointer. Registering another run never changes a running API snapshot. Reload via restart. Each comparison, hardware test and load test gets a unique JSON file. Reports select the latest compatible key per workload and export aggregates only. The terminal feedback store and original dashboard database are independent. Neither retrains a model automatically.

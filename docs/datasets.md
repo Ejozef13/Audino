@@ -39,3 +39,16 @@ have median 2 and range 1–965. MovieLens activity has median 65 ratings per
 user and 27 per movie. Full and training-only distributions in results.json
 use percentiles 0, 25, 50, 75, 95 and 100 in that order. Full-data summaries
 are descriptive. Training maps are built independently.
+
+## Wide ListenBrainz profile
+
+The [BSRV1987 DuckDB example](https://github.com/BSRV1987/Duckdb_DataAnalysis_ListenBrainz/tree/c0ef535a16e45050b8055bc3bdd67114383f2a7e) describes ingestion of public ListenBrainz data. The same MetaBrainz CC0 attribution above applies to the underlying listens. No third-party database, code or individual history is redistributed. [profiles.py](../benchmarks/profiles.py) pins a 31,469,568-byte database by commit and SHA-256. DuckDB reads only the Tracks table with external access disabled and a 1 GB working memory setting.
+
+The source has 333,034 rows. Select distinct nonblank listener, artist, title and timestamp tuples. The resulting 328,010 rows contain 202 listeners, 34,067 artists and 141,840 artist/title pairs. Split at Unix seconds 1552285669 and 1553635827 (roughly 70% and 85% by timestamp). Require at least three plays per training track to bound item-neighbor computation. Leave all future rows in place, including unavailable tracks.
+
+| Scope | Rows | Listeners | Artists | Tracks |
+|---|---:|---:|---:|---:|
+| Retained across splits | 210,414 | 196 | 15,964 | 51,891 |
+| Training only | 111,115 | 177 | 5,974 | 17,616 |
+
+Validation has 49,426 rows and test has 49,873. Training sparsity is 99.14%. The most active training listener contributed 9,149 plays compared with a median of 172. A training track has median five plays. Results describe this historical slice, whose upstream sampling may be uneven.

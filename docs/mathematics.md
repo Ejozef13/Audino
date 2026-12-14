@@ -69,3 +69,9 @@ with different artists, zero for fewer than two recommendations.
 PCA centers each training factor matrix and projects it onto the first two
 right singular vectors. User and item plots have separate axes. Apparent
 clusters are exploratory and cannot demonstrate generalization.
+
+### Similar items and model selection in 3.0
+
+For a query track q, compute the sparse product X[:,q]ᵀX and divide each entry by the product of column norms. Drop the query and zero-overlap tracks. This exact cosine lookup works even when the loaded personalized model uses latent factors. Artist discovery excludes every previously heard artist and keeps the top track per remaining artist.
+
+Promotion maximizes (validation discovery NDCG@10 + validation repeat NDCG@10)/2. Equal weighting is a design choice. A different product mix would require a predefined alternative objective. Test outcomes never change that pointer. See [cohort analysis](benchmark-methodology.md) for why the metric and denominator matter.

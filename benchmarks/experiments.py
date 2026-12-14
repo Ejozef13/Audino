@@ -30,6 +30,16 @@ def metadata():
         "time": datetime.now(timezone.utc).isoformat(),
         "git": result.stdout.strip() if result else None,
         "platform": platform.platform(),
+        "cpu": next(
+            (
+                line.split(":", 1)[1].strip()
+                for line in Path("/proc/cpuinfo").read_text().splitlines()
+                if line.startswith("model name")
+            ),
+            platform.machine(),
+        )
+        if Path("/proc/cpuinfo").exists()
+        else platform.machine(),
         "python": sys.version.split()[0],
         "dependencies": versions,
         "device": os.getenv("AUDINO_DEVICE", "cpu"),

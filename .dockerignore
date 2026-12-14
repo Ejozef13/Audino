@@ -3,3 +3,8 @@
 !music_discovery/*.py
 !requirements-ml.txt
 **/__pycache__/
+!benchmarks/
+!benchmarks/*.py
+!benchmarks/results.json
+!benchmarks/grid.json
+**/__pycache__/

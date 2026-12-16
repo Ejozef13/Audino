@@ -1,8 +1,8 @@
 # Audino 3.0
 
-[![Audino CI](https://github.com/Ejozef13/Audino/actions/workflows/check.yml/badge.svg?branch=audino-3-ml)](https://github.com/Ejozef13/Audino/actions/workflows/check.yml?query=branch%3Aaudino-3-ml)
+[![Audino CI](https://github.com/Ejozef13/Audino/actions/workflows/check.yml/badge.svg?branch=main)](https://github.com/Ejozef13/Audino/actions/workflows/check.yml?query=branch%3Amain)
 
-**Train, compare and serve music recommendations on Linux.** Audino pairs a private listening dashboard with reproducible public-data experiments. Compare six rankers, choose a model on validation, and ask for new tracks, familiar favorites or similar artists from a terminal or local API.
+**Train, compare and serve music recommendations on Linux.** Audino pairs a private listening dashboard with reproducible public-data experiments. Compare six rankers, choose a model on validation, and ask for new tracks, familiar favorites or new artists from a terminal or local API.
 
 [Benchmark report](docs/results/index.md) · [CLI reference](docs/cli.md) · [Terminal recording](docs/demo.cast) · [Architecture](docs/architecture.md) · [Release notes](docs/release-3.md)
 
@@ -11,7 +11,7 @@
 Use Python 3.12. Install the CPU wheel first to avoid pulling accelerator packages. The demo uses only fictional listeners.
 
 ```bash
-git clone --branch audino-3-ml https://github.com/Ejozef13/Audino.git
+git clone https://github.com/Ejozef13/Audino.git
 cd Audino
 python3.12 -m venv .venv
 source .venv/bin/activate
@@ -115,7 +115,7 @@ audino tune --dataset music --config benchmarks/grid.json
 bash scripts/reproduce.sh
 ```
 
-The script writes fresh comparisons to artifacts/research, including CPU timing and HTTP tests. The report command selects the latest run per workload. Registry models and histories remain private. Run [lightweight checks](.github/workflows/check.yml) on pushes and pull requests. The full research workflow is opt-in through workflow_dispatch once the workflow is on the default branch.
+The script writes fresh comparisons to artifacts/research, including CPU timing and HTTP tests. The report command selects the latest run per workload. Registry models and histories remain private. Run [lightweight checks](.github/workflows/check.yml) on pushes and pull requests. The full research workflow is opt-in through workflow_dispatch.
 
 ## Limits and roadmap
 

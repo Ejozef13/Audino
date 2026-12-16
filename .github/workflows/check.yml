@@ -1,0 +1,57 @@
+name: Audino
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      full:
+        description: Run public research comparisons
+        default: false
+        type: boolean
+permissions:
+  contents: read
+env:
+  OPENBLAS_NUM_THREADS: 1
+  OMP_NUM_THREADS: 1
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: python -m pip install torch==2.8.0+cpu --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install -r requirements-bench.txt .
+      - name: Check ML, serving and CLI modules
+        run: |
+          files="benchmarks music_discovery/api.py music_discovery/registry.py music_discovery/cli.py tests/test_platform.py"
+          ruff format --check $files
+          ruff check $files
+          mypy --ignore-missing-imports --follow-imports=skip benchmarks/experiments.py benchmarks/ranker.py benchmarks/profiles.py
+      - run: coverage run --source=music_discovery,benchmarks -m unittest discover -s tests -v
+      - run: coverage report -m
+      - name: Smoke test isolated demo
+        run: |
+          audino demo
+          audino recommend -k 2
+          audino benchmark compare --dataset demo
+          audino report
+      - run: docker compose build
+      - if: startsWith(github.ref, 'refs/tags/v')
+        run: docker save audino-api | gzip > api.tar.gz
+      - uses: actions/upload-artifact@v4
+        if: startsWith(github.ref, 'refs/tags/v')
+        with:
+          name: audino-api
+          path: api.tar.gz
+      - if: inputs.full
+        run: |
+          for dataset in music ratings wide; do audino --output artifacts/full benchmark compare --dataset "$dataset"; done
+          audino --output artifacts/full report
+      - if: inputs.full
+        uses: actions/upload-artifact@v4
+        with:
+          name: aggregate-comparisons
+          path: artifacts/full/reports/

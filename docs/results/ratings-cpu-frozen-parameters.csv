@@ -1,0 +1,6 @@
+model,settings,validation objective
+mean,{},-1.1158140361093913
+bias,"{""bias_reg"": 5}",-1.0277092709513405
+knn,"{""k"": 60}",-1.038779418073884
+mf,"{""factors"": 16, ""iterations"": 8, ""reg"": 10}",-1.0290792343730049
+torch,"{""factors"": 8, ""epochs"": 5, ""lr"": 0.01, ""batch"": 1024}",-1.0354328264291495

@@ -1,0 +1,15 @@
+{
+ "seeds":[42,43],
+ "music":{
+  "popularity":[{}],"artist":[{}],
+  "user":[{"k":10},{"k":40}],"item":[{"k":10},{"k":40}],
+  "als":[{"factors":16,"iterations":10,"alpha":10,"reg":0.1},{"factors":32,"iterations":6,"alpha":3,"reg":1},{"factors":16,"iterations":6,"alpha":3,"reg":1}],
+  "bpr":[{"factors":16,"epochs":12,"lr":0.02,"batch":512,"negatives":1},{"factors":32,"epochs":20,"lr":0.01,"batch":256,"negatives":3}]
+ },
+ "ratings":{
+  "mean":[{}],"bias":[{"bias_reg":5},{"bias_reg":10}],
+  "knn":[{"k":20},{"k":60}],
+  "mf":[{"factors":8,"iterations":6,"reg":5},{"factors":16,"iterations":8,"reg":10}],
+  "torch":[{"factors":8,"epochs":5,"lr":0.01,"batch":1024},{"factors":16,"epochs":8,"lr":0.02,"batch":512}]
+ }
+}

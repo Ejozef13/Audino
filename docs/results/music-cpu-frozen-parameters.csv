@@ -1,0 +1,7 @@
+model,settings,validation objective
+popularity,{},0.26327063667426087
+artist,{},0.16250132367648737
+user,"{""k"": 40}",0.2976209634486031
+item,"{""k"": 10}",0.23690343142251596
+als,"{""factors"": 16, ""iterations"": 6, ""alpha"": 3, ""reg"": 1}",0.2821306393764188
+bpr,"{""factors"": 16, ""epochs"": 12, ""lr"": 0.02, ""batch"": 512, ""negatives"": 1}",0.25316066162083034
